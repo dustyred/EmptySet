@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>eunjung — 마이데이터 · APIM 연계 · 암복호화</title>
+<meta name="description" content="금융기관 마이데이터 표준 API(V2) 인터페이스, APIM 게이트웨이 거래 설계, 민감정보 AES-256 암복호화 프로젝트 수행 경력." />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+<style>
+  :root{
+    /* color */
+    --bg:#0E0A0B;
+    --rail:#140F10;
+    --panel:#0E0A0B;
+    --card:#181113;
+    --card-2:#1F1517;
+    --line:#2A1F22;
+    --line-soft:#1E1619;
+    --text:#F2EBEB;
+    --muted:#A08F91;
+    --dim:#6E5C5F;
+    --accent:#F2524C;
+    --accent-hi:#FF665E;
+    --accent-dim:rgba(242,82,76,.13);
+    /* spacing scale */
+    --s1:8px; --s2:16px; --s3:24px; --s4:32px; --s5:48px; --s6:72px;
+    --r:16px; --r-sm:9px;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:"Pretendard",-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo",sans-serif;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:var(--sans);line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit;text-decoration:none}
+  ::selection{background:var(--accent);color:#fff}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:5px}
+
+  /* ============ Shell ============ */
+  .shell{display:grid;grid-template-columns:minmax(330px,37%) 1fr;min-height:100vh}
+
+  /* ============ Left rail ============ */
+  .rail{
+    position:sticky;top:0;align-self:start;height:100vh;
+    background:var(--rail);border-right:1px solid var(--line-soft);
+    padding:var(--s6) var(--s5);
+    display:flex;flex-direction:column;justify-content:space-between;
+    overflow:auto;position:-webkit-sticky;position:sticky;
+  }
+  .rail::before{
+    content:"";position:absolute;top:-120px;left:-120px;width:340px;height:340px;
+    background:radial-gradient(circle,var(--accent-dim),transparent 70%);
+    pointer-events:none;
+  }
+  .rail-eyebrow{font-family:var(--mono);font-size:.68rem;letter-spacing:.24em;color:var(--accent);margin-bottom:var(--s3)}
+  .name{
+    font-family:var(--sans);font-weight:800;
+    font-size:clamp(2.5rem,5.5vw,3.4rem);line-height:1;letter-spacing:-.02em;
+  }
+  .roles{list-style:none;margin-top:var(--s3);font-family:var(--mono);font-size:.82rem;color:var(--muted);line-height:2}
+  .roles li{position:relative;padding-left:16px}
+  .roles li::before{content:"·";position:absolute;left:0;color:var(--accent)}
+
+  .rail-nav{display:flex;flex-direction:column;gap:6px;margin:var(--s5) 0}
+  .nav-item{
+    font-family:var(--mono);font-size:.92rem;color:var(--dim);
+    display:flex;align-items:baseline;gap:14px;padding:9px 0;
+    transition:color .22s,padding .22s;letter-spacing:.02em;
+  }
+  .nav-item .n{font-size:.7rem;color:var(--dim);transition:color .22s;min-width:20px}
+  .nav-item:hover{color:var(--muted)}
+  .nav-item.active{color:var(--text);padding-left:14px}
+  .nav-item.active .n{color:var(--accent)}
+  .nav-item.active::before{content:"";position:absolute;left:0;width:7px;height:1px;background:var(--accent)}
+  .nav-item{position:relative}
+
+  .rail-bottom{display:flex;flex-direction:column;gap:var(--s3)}
+  .monogram{
+    width:46px;height:46px;border-radius:50%;
+    border:1px solid var(--line);display:grid;place-items:center;
+    font-family:var(--mono);font-weight:700;font-size:1.05rem;color:var(--accent);
+    background:var(--card);
+  }
+  .socials{display:flex;flex-wrap:wrap;gap:10px}
+  .socials a{
+    font-family:var(--mono);font-size:.76rem;color:var(--muted);
+    border:1px solid var(--line);border-radius:7px;padding:7px 12px;transition:all .2s;
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .socials a:hover{border-color:var(--accent);color:var(--text);transform:translateY(-2px)}
+
+  /* ============ Content ============ */
+  .content{background:var(--panel);padding:var(--s6) var(--s5);position:relative;overflow:hidden}
+  .content::before{
+    content:"";position:absolute;bottom:-160px;right:-160px;width:420px;height:420px;
+    background:radial-gradient(circle,var(--accent-dim),transparent 70%);pointer-events:none;
+  }
+  .block{margin-bottom:var(--s6);position:relative}
+  .block:last-child{margin-bottom:0}
+  .block-title{
+    font-family:var(--mono);font-weight:700;font-size:1.15rem;letter-spacing:.04em;
+    margin-bottom:var(--s4);color:var(--text);
+  }
+  .block-title .br{color:var(--accent)}
+
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:var(--s4);position:relative;
+  }
+
+  /* About */
+  .about-text{font-size:1.04rem;color:#D8CDCE;line-height:1.9;max-width:62ch}
+  .about-text strong{color:var(--text);font-weight:600}
+  .about-text .hl{color:var(--accent);font-weight:600}
+
+  /* Diagram */
+  .diagram{margin-top:var(--s3);overflow:hidden}
+  .diagram .cap{font-family:var(--mono);font-size:.64rem;color:var(--dim);letter-spacing:.16em;text-transform:uppercase;display:flex;justify-content:space-between;margin-bottom:var(--s2)}
+  .flow svg{width:100%;height:auto;display:block;max-width:520px;margin:0 auto}
+  .node-label{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+  .gw-label{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--text)}
+  .out-label{font-family:var(--mono);font-size:9px;fill:var(--text)}
+  .flow-line{stroke:var(--line);stroke-width:1.4;fill:none}
+  .flow-current{stroke:var(--accent);stroke-width:1.6;fill:none;stroke-dasharray:5 12;animation:flow 1.6s linear infinite;opacity:.95}
+  .flow-current.alt{stroke:var(--muted);opacity:.6}
+  @keyframes flow{to{stroke-dashoffset:-34}}
+  .node{fill:var(--card-2);stroke:var(--line);stroke-width:1.2}
+  .node.sig{stroke:var(--accent)}
+  .node.alt{stroke:var(--muted)}
+  .pulse{transform-origin:center;animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+  .gw{fill:var(--card-2);stroke:var(--accent);stroke-width:1.6}
+  .gw-glow{fill:var(--accent);opacity:.1;animation:breathe 3s ease-in-out infinite}
+  @keyframes breathe{0%,100%{opacity:.06}50%{opacity:.2}}
+
+  /* Stack */
+  .stack-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s3)}
+  .skill-card{transition:border-color .2s,transform .2s}
+  .skill-card:hover{border-color:var(--accent);transform:translateY(-3px)}
+  .skill-card h3{
+    font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:var(--s2);display:flex;align-items:center;gap:9px;
+  }
+  .skill-card h3 .dot{width:7px;height:7px;border-radius:2px;background:var(--accent);display:inline-block}
+  .skill-card h3 .dot.n{background:var(--dim)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-size:.82rem;background:var(--card-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 11px;color:#DCD1D2}
+
+  /* Experience */
+  .exp-list{display:flex;flex-direction:column;gap:var(--s3)}
+  .proj{transition:border-color .22s,transform .22s,background .22s}
+  .proj:hover{border-color:var(--accent);background:var(--card-2);transform:translateY(-3px)}
+  .proj-index{
+    position:absolute;top:18px;right:24px;font-family:var(--mono);font-weight:800;
+    font-size:2.6rem;color:var(--text);opacity:.05;letter-spacing:-.02em;pointer-events:none;
+  }
+  .proj-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px var(--s2);margin-bottom:10px}
+  .proj-tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);
+    border:1px solid var(--accent);border-radius:6px;padding:3px 9px}
+  .proj-tag.ops{color:var(--muted);border-color:var(--line)}
+  .proj-meta{font-family:var(--mono);font-size:.72rem;color:var(--dim)}
+  .proj-title{font-size:1.16rem;font-weight:700;line-height:1.35;margin-bottom:4px;padding-right:60px}
+  .proj-role{font-size:.92rem;color:var(--muted);margin-bottom:var(--s2)}
+  .proj-bullets{list-style:none;display:grid;gap:7px;margin-bottom:var(--s3)}
+  .proj-bullets li{position:relative;padding-left:18px;font-size:.94rem;color:#CBC0C1}
+  .proj-bullets li::before{content:"›";position:absolute;left:0;color:var(--accent);font-family:var(--mono)}
+  .proj.ops .proj-bullets li::before{color:var(--muted)}
+  .proj-tech{display:flex;flex-wrap:wrap;gap:6px}
+  .proj-tech .t{font-family:var(--mono);font-size:.68rem;color:var(--muted);background:var(--card-2);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+  .proj:hover .proj-tech .t{background:var(--card)}
+
+  /* reveal */
+  .reveal{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}
+  .reveal.in{opacity:1;transform:none}
+
+  /* ============ Responsive ============ */
+  @media(max-width:920px){
+    .shell{grid-template-columns:1fr}
+    .rail{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line-soft);
+      padding:var(--s5) var(--s4);gap:var(--s4)}
+    .rail-nav{flex-direction:row;flex-wrap:wrap;gap:6px 22px;margin:var(--s3) 0}
+    .nav-item.active{padding-left:0}
+    .nav-item.active::before{display:none}
+    .content{padding:var(--s5) var(--s4)}
+    .stack-grid{grid-template-columns:1fr}
+    .proj-title{padding-right:48px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{animation:none!important;scroll-behavior:auto!important}
+    .reveal{opacity:1;transform:none;transition:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- ============ LEFT RAIL ============ -->
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="rail-eyebrow">// PORTFOLIO</div>
+      <h1 class="name">eunjung</h1>
+      <ul class="roles">
+        <li>마이데이터 개발</li>
+        <li>APIM 연계</li>
+        <li>민감정보 암복호화</li>
+        <li>시스템 유지보수</li>
+      </ul>
+    </div>
+
+    <nav class="rail-nav">
+      <a class="nav-item active" href="#about" data-target="about"><span class="n">01</span> 소개</a>
+      <a class="nav-item" href="#stack" data-target="stack"><span class="n">02</span> 기술 스택</a>
+      <a class="nav-item" href="#experience" data-target="experience"><span class="n">03</span> 경력</a>
+    </nav>
+
+    <div class="rail-bottom">
+      <div class="monogram">e</div>
+      <!-- ✏️ 아래 링크를 본인 정보로 교체하세요 -->
+      <div class="socials">
+        <a href="mailto:io2545@naver.com">✉ 이메일</a>
+        <a href="https://github.com/사용자명" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://linkedin.com/in/사용자명" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ CONTENT ============ -->
+  <main class="content">
+
+    <!-- 01 ABOUT -->
+    <section id="about" class="block">
+      <h2 class="block-title"><span class="br">&lt;</span>About<span class="br">&gt;</span></h2>
+      <div class="card reveal">
+        <p class="about-text">
+          금융권 SI 환경에서 <strong>마이데이터 표준 API(V2)</strong> 인터페이스 개발, <strong>APIM 게이트웨이 거래 설계</strong>,
+          그리고 <strong>민감정보 암복호화</strong>를 수행했습니다.
+          <span class="hl">eCross · iGate · APIM</span> 등 다양한 연계 플랫폼을 점검·운영하고,
+          삼성카드 프로젝트에서는 회원정보·결제·개인식별정보 구간에 AES-256 암호화를 적용해
+          금융보안원 보안 가이드 기준에 맞춰 암호화 적용 현황을 문서화했습니다.
+        </p>
+      </div>
+
+      <div class="card diagram reveal">
+        <div class="cap"><span>DATA FLOW</span><span>secure · realtime</span></div>
+        <div class="flow">
+          <svg viewBox="0 0 360 300" role="img" aria-label="금융기관에서 APIM 게이트웨이를 거쳐 보안 데이터와 마이데이터 API로 흐르는 데이터 흐름도">
+            <path class="flow-line" d="M70 90 C140 90 160 150 200 150" />
+            <path class="flow-line" d="M70 150 C140 150 160 150 200 150" />
+            <path class="flow-line" d="M70 210 C140 210 160 150 200 150" />
+            <path class="flow-line" d="M252 150 C300 150 300 95 330 95" />
+            <path class="flow-line" d="M252 150 C300 150 300 205 330 205" />
+            <path class="flow-current alt" d="M70 90 C140 90 160 150 200 150" />
+            <path class="flow-current" d="M70 150 C140 150 160 150 200 150" />
+            <path class="flow-current" d="M70 210 C140 210 160 150 200 150" />
+            <path class="flow-current alt" d="M252 150 C300 150 300 95 330 95" />
+            <path class="flow-current" d="M252 150 C300 150 300 205 330 205" />
+
+            <g>
+              <circle class="node sig pulse" cx="48" cy="90" r="8"/>
+              <text class="node-label" x="60" y="80" text-anchor="start">신한투자증권</text>
+              <circle class="node sig pulse" cx="48" cy="150" r="8" style="animation-delay:.4s"/>
+              <text class="node-label" x="60" y="140" text-anchor="start">KB손해보험</text>
+              <circle class="node sig pulse" cx="48" cy="210" r="8" style="animation-delay:.8s"/>
+              <text class="node-label" x="60" y="200" text-anchor="start">한화 · 한투캐피탈</text>
+            </g>
+
+            <circle class="gw-glow" cx="226" cy="150" r="42"/>
+            <rect class="gw" x="200" y="128" width="52" height="44" rx="9"/>
+            <text class="gw-label" x="226" y="146" text-anchor="middle">APIM</text>
+            <text class="gw-label" x="226" y="160" text-anchor="middle" style="font-size:8px;fill:var(--muted)">GATEWAY</text>
+
+            <circle class="node alt pulse" cx="338" cy="95" r="9"/>
+            <text class="out-label" x="326" y="80" text-anchor="end">AES-256 보안</text>
+            <circle class="node sig pulse" cx="338" cy="205" r="9" style="animation-delay:.6s"/>
+            <text class="out-label" x="326" y="225" text-anchor="end">마이데이터 API</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 STACK -->
+    <section id="stack" class="block">
+      <h2 class="block-title"><span class="br">&lt;</span>Stack<span class="br">&gt;</span></h2>
+      <div class="stack-grid">
+        <div class="card skill-card reveal">
+          <h3><span class="dot"></span>Integration / Gateway</h3>
+          <div class="chips">
+            <span class="chip">APIM</span><span class="chip">마이데이터 표준 API V2</span>
+            <span class="chip">표준 API 설계</span><span class="chip">eCross</span>
+            <span class="chip">iGate</span><span class="chip">iManager</span>
+            <span class="chip">Gateway 연계</span><span class="chip">커스텀 Activity</span>
+          </div>
+        </div>
+        <div class="card skill-card reveal">
+          <h3><span class="dot"></span>Security</h3>
+          <div class="chips">
+            <span class="chip">AES-256 암복호화</span><span class="chip">Java Filter 미들웨어</span>
+            <span class="chip">금융보안원 가이드 기반 개발</span><span class="chip">API 명세서 기반 개발</span>
+            <span class="chip">개인식별정보(CI·주민번호·계좌번호) 처리</span>
+          </div>
+        </div>
+        <div class="card skill-card reveal">
+          <h3><span class="dot"></span>Language</h3>
+          <div class="chips">
+            <span class="chip">Java</span><span class="chip">ASP</span>
+            <span class="chip">JavaScript</span><span class="chip">동적 MyBatis SQL</span>
+          </div>
+        </div>
+        <div class="card skill-card reveal">
+          <h3><span class="dot n"></span>Database / Infra</h3>
+          <div class="chips">
+            <span class="chip">Oracle 11g</span><span class="chip">MyBatis</span>
+            <span class="chip">Unix</span><span class="chip">Jenkins</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 EXPERIENCE -->
+    <section id="experience" class="block">
+      <h2 class="block-title"><span class="br">&lt;</span>Experience<span class="br">&gt;</span></h2>
+      <div class="exp-list">
+
+        <article class="card proj reveal">
+          <span class="proj-index">01</span>
+          <div class="proj-head">
+            <span class="proj-tag">AES-256 · 암복호화</span>
+            <span class="proj-meta">2025.12 — 2026.06 · 경포씨엔씨</span>
+          </div>
+          <h3 class="proj-title">삼성카드 민감정보 암복호화 프로젝트</h3>
+          <p class="proj-role">민감정보 암복호화 모듈 개발 담당</p>
+          <ul class="proj-bullets">
+            <li>홈페이지(ASP)·마이데이터·인사시스템의 민감 데이터 암복호화 처리 전반 담당</li>
+            <li>회원정보·결제·개인식별정보(CI, 주민번호, 계좌번호)의 입출력 구간에 AES-256 암호화 적용</li>
+            <li>Java Filter 기반 요청/응답 파라미터 암복호화 미들웨어 개발, ASP ↔ Java 연동 정합성 검증</li>
+            <li>마이데이터 표준 API(JSON) 전송 구간 암호화 및 수신 데이터 재암호화 로직 구현</li>
+            <li>암호화 컬럼 인덱스 재설계 및 조회 성능 튜닝, 키 불일치·복호화 오류 예외처리 구축</li>
+            <li>금융보안원 보안 가이드 기준에 맞춰 암호화 적용 현황 문서화</li>
+          </ul>
+          <div class="proj-tech"><span class="t">Java</span><span class="t">ASP</span><span class="t">Oracle 11g</span><span class="t">Unix</span><span class="t">Jenkins</span><span class="t">AES-256</span></div>
+        </article>
+
+        <article class="card proj ops reveal">
+          <span class="proj-index">02</span>
+          <div class="proj-head">
+            <span class="proj-tag ops">유지보수 · 15개 기관</span>
+            <span class="proj-meta">2024.04 — 2025.11 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">금융권 연계 플랫폼 통합 유지보수</h3>
+          <p class="proj-role">고객 만족 최우선의 연계 서비스 운영 · 유지보수</p>
+          <ul class="proj-bullets">
+            <li>LG CNS, 교직원공제회, 캠코, 롯데손해보험, 신한투자증권, NH농협캐피탈, 서민금융진흥원, 감사원, 우리은행, 신용보증재단, SGI서울보증, 나이스평가정보, 나이스피앤아이, 신세계백화점 등 15개 기관 유지보수 담당</li>
+            <li>eCross, iGate, APIM 등 다양한 연계 플랫폼 솔루션과 설치 환경을 종합적으로 점검·관리</li>
+          </ul>
+          <div class="proj-tech"><span class="t">APIM</span><span class="t">eCross</span><span class="t">iGate</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">03</span>
+          <div class="proj-head">
+            <span class="proj-tag">APIM · 거래/테스팅</span>
+            <span class="proj-meta">2023.12 — 2024.03 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">재외동포청 디지털영사민원시스템 1단계 구축</h3>
+          <p class="proj-role">거래 구성 및 테스팅</p>
+          <ul class="proj-bullets">
+            <li>APIM 거래 처리 API 설계·구현 담당, 시스템 통화(연동) 최적화</li>
+            <li>JavaScript 기반 Gateway iManager 화면을 고객 맞춤형으로 개선, UI/UX 편의성 제공</li>
+            <li>효율적 코드 작성·디버깅 및 성능 최적화 처리</li>
+          </ul>
+          <div class="proj-tech"><span class="t">APIM</span><span class="t">JavaScript</span><span class="t">iManager</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">04</span>
+          <div class="proj-head">
+            <span class="proj-tag">APIM · 표준 API</span>
+            <span class="proj-meta">2023.11 — 2023.12 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">KB저축은행 APIM 시스템 추가개발</h3>
+          <p class="proj-role">KB저축 표준 API 거래 구성</p>
+          <ul class="proj-bullets">
+            <li>표준 API 설계·구현으로 시스템 간 효율적 데이터 처리 지원</li>
+            <li>안정적 API 구조 설계를 통한 실시간 거래 처리 최적화</li>
+            <li>정확한 거래 데이터 처리와 응답 시간 단축으로 운영 안정성 확보</li>
+          </ul>
+          <div class="proj-tech"><span class="t">APIM</span><span class="t">표준 API</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">05</span>
+          <div class="proj-head">
+            <span class="proj-tag">마이데이터 V2</span>
+            <span class="proj-meta">2023.08 — 2023.10 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">신한투자증권 마이데이터 V2 대응</h3>
+          <p class="proj-role">마이데이터 V2 인터페이스 개발</p>
+          <ul class="proj-bullets">
+            <li>마이데이터 표준 API V2 인터페이스 개발 담당</li>
+            <li>API 설계·구현을 통한 시스템 통합 지원, 응답 속도 최적화로 서비스 성능 개선</li>
+          </ul>
+          <div class="proj-tech"><span class="t">마이데이터 V2</span><span class="t">표준 API</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">06</span>
+          <div class="proj-head">
+            <span class="proj-tag">마이데이터 V2 · QA</span>
+            <span class="proj-meta">2023.07 — 2023.08 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">KB손해보험 마이데이터 V2 대응 개발</h3>
+          <p class="proj-role">마이데이터 V2 테스트 및 모니터링</p>
+          <ul class="proj-bullets">
+            <li>마이데이터 표준 API V2 인터페이스 테스트·모니터링 담당</li>
+            <li>솔루션 환경 변수 관리 및 배포로 마이데이터 서비스 원활한 운영에 기여</li>
+          </ul>
+          <div class="proj-tech"><span class="t">마이데이터 V2</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">07</span>
+          <div class="proj-head">
+            <span class="proj-tag">마이데이터 · 플랫폼</span>
+            <span class="proj-meta">2023.05 — 2023.06 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">한화투자증권 마이데이터 정보수집 플랫폼 구축</h3>
+          <p class="proj-role">커스텀 액티비티 소스 수정 및 테스트</p>
+          <ul class="proj-bullets">
+            <li>커스텀 Activity 소스 수정·테스트 진행</li>
+            <li>동적 MyBatis SQL을 활용한 효율적 데이터 처리로 시스템 성능·안정성 확보에 기여</li>
+          </ul>
+          <div class="proj-tech"><span class="t">마이데이터</span><span class="t">MyBatis</span></div>
+        </article>
+
+        <article class="card proj reveal">
+          <span class="proj-index">08</span>
+          <div class="proj-head">
+            <span class="proj-tag">APIM · 연계 모니터링</span>
+            <span class="proj-meta">2023.04 — 2023.05 · 인젠트</span>
+          </div>
+          <h3 class="proj-title">한국투자캐피탈 리테일 APIM 도입</h3>
+          <p class="proj-role">대외 기관 연계 모니터링</p>
+          <ul class="proj-bullets">
+            <li>대외 기관 연계 인터페이스 모니터링 담당</li>
+            <li>Gateway 연계 대외기관 데이터를 실시간 점검, 문제 발생 시 즉시 조치로 서비스 안정성 기여</li>
+          </ul>
+          <div class="proj-tech"><span class="t">APIM</span><span class="t">Gateway</span></div>
+        </article>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  // 스크롤 위치에 따라 내비 활성화 (scrollspy)
+  var items = document.querySelectorAll('.nav-item');
+  var map = {};
+  items.forEach(function(i){ map[i.dataset.target] = i; });
+  var spy = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){
+        items.forEach(function(i){ i.classList.remove('active'); });
+        if(map[e.target.id]) map[e.target.id].classList.add('active');
+      }
+    });
+  },{rootMargin:'-35% 0px -60% 0px', threshold:0});
+  document.querySelectorAll('.block').forEach(function(b){ spy.observe(b); });
+
+  // 스크롤 등장 애니메이션
+  var rev = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); rev.unobserve(e.target); } });
+  },{threshold:.1});
+  document.querySelectorAll('.reveal').forEach(function(el){ rev.observe(el); });
+</script>
+
+</body>
+</html>
